@@ -30,6 +30,10 @@ import {
 } from '../../../../core/common/property-menu.js';
 import { filterTraitKey } from '../../../../core/filter/trait.js';
 import { firstFilterByRef } from '../../../../core/filter/utils.js';
+import {
+  isColumnValueFiltered,
+  popColumnValueFilter,
+} from '../../column-value-filter-menu.js';
 import { renderUniLit } from '../../../../core/index.js';
 import { sortTraitKey } from '../../../../core/sort/manager.js';
 import { createSortUtils } from '../../../../core/sort/utils.js';
@@ -64,13 +68,47 @@ export class DatabaseHeaderColumn extends SignalWatcher(
     .affine-database-header-column-grabbing * {
       cursor: grabbing;
     }
+
+    .mojo-column-value-filter {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      font-size: 16px;
+      cursor: pointer;
+      opacity: 0;
+      color: var(--affine-icon-color);
+      transition: opacity 0.15s;
+    }
+
+    .affine-database-column-content:hover .mojo-column-value-filter,
+    .mojo-column-value-filter.active {
+      opacity: 1;
+    }
+
+    .mojo-column-value-filter.active {
+      color: var(--affine-primary-color);
+    }
+
+    @media (hover: none) {
+      .mojo-column-value-filter {
+        opacity: 1;
+      }
+    }
   `;
 
+  // MOJO: clicking a header opens the Excel-style value filter (also for
+  // Readers). The column menu stays on right-click and inside the popup.
   private readonly _clickColumn = () => {
-    if (this.tableViewManager.readonly$.value) {
-      return;
-    }
-    this.popMenu();
+    popColumnValueFilter(
+      popupTargetFromElement(this),
+      this.tableViewManager,
+      this.column,
+      this.tableViewManager.readonly$.value ? undefined : () => this.popMenu()
+    );
   };
 
   private readonly _clickTypeIcon = (event: MouseEvent) => {
@@ -95,6 +133,16 @@ export class DatabaseHeaderColumn extends SignalWatcher(
         }),
       },
     });
+  };
+
+  private readonly _clickValueFilter = (event: MouseEvent) => {
+    event.stopPropagation();
+    event.preventDefault();
+    popColumnValueFilter(
+      popupTargetFromElement(event.currentTarget as HTMLElement),
+      this.tableViewManager,
+      this.column
+    );
   };
 
   private readonly _contextMenu = (e: MouseEvent) => {
@@ -140,7 +188,8 @@ export class DatabaseHeaderColumn extends SignalWatcher(
   private readonly widthDragBar = createRef();
 
   editTitle = () => {
-    this._clickColumn();
+    if (this.tableViewManager.readonly$.value) return;
+    this.popMenu();
   };
 
   private get readonly() {
@@ -450,6 +499,20 @@ export class DatabaseHeaderColumn extends SignalWatcher(
             <div class="affine-database-column-text-input">
               ${column.name$.value}
             </div>
+          </div>
+          <div
+            class="mojo-column-value-filter dv-hover ${isColumnValueFiltered(
+              this.tableViewManager,
+              column.id
+            )
+              ? 'active'
+              : ''}"
+            data-testid="mojo-column-value-filter"
+            title="Filtrar por valor"
+            @pointerdown="${(e: Event) => e.stopPropagation()}"
+            @click="${this._clickValueFilter}"
+          >
+            ${FilterIcon()}
           </div>
         </div>
       </div>

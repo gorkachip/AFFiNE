@@ -9,6 +9,11 @@ import type { DatabaseFlags } from '../types.js';
 import { computedLock } from '../utils/lock.js';
 import type { DataViewDataType, ViewMeta } from '../view/data-view.js';
 import { type Cell, CellBase } from './cell.js';
+import {
+  cellFilterKeys,
+  type ColumnValueFilter,
+  columnValueFilterSignal,
+} from './column-value-filter.js';
 import type { Property } from './property.js';
 import { type Row, RowBase } from './row.js';
 import type { ViewManager } from './view-manager.js';
@@ -75,6 +80,9 @@ export interface SingleView {
   lockRows(lock: boolean): void;
 
   isLocked$: ReadonlySignal<boolean>;
+
+  /** MOJO: per-user column value filter (local to this browser). */
+  readonly columnValueFilter$: ReadonlySignal<ColumnValueFilter>;
 }
 
 export abstract class SingleViewBase<
@@ -184,8 +192,35 @@ export abstract class SingleViewBase<
     public id: string
   ) {}
 
+  get columnValueFilter$(): ReadonlySignal<ColumnValueFilter> {
+    return columnValueFilterSignal(this.id);
+  }
+
+  private passesColumnValueFilter(
+    rowId: string,
+    filter: [string, Set<string>][]
+  ): boolean {
+    for (const [propertyId, allowed] of filter) {
+      const keys = cellFilterKeys(this.cellGetOrCreate(rowId, propertyId));
+      if (!keys.some(k => allowed.has(k.key))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private searchRowsMapping(rows: Row[], searchString: string): Row[] {
+    const existing = new Set(this.propertiesRaw$.value.map(p => p.id));
+    const columnFilter = Object.entries(this.columnValueFilter$.value)
+      .filter(([id, keys]) => existing.has(id) && keys.length > 0)
+      .map(([id, keys]) => [id, new Set(keys)] as [string, Set<string>]);
     return rows.filter(row => {
+      if (
+        columnFilter.length &&
+        !this.passesColumnValueFilter(row.rowId, columnFilter)
+      ) {
+        return false;
+      }
       if (searchString) {
         const containsSearchString = this.propertyIds$.value.some(
           propertyId => {
