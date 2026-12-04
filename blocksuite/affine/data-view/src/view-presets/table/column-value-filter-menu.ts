@@ -13,6 +13,7 @@ import {
   columnValueFilterClearAll,
   columnValueFilterSet,
   EMPTY_KEY,
+  normalizeFilterKeys,
 } from '../../core/view-manager/column-value-filter.js';
 import type { Property } from '../../core/view-manager/property.js';
 import type { SingleView } from '../../core/view-manager/single-view.js';
@@ -24,7 +25,7 @@ const distinctValues = (view: SingleView, property: Property) => {
   for (const row of view.rowsRaw$.value) {
     const cell = view.cellGetOrCreate(row.rowId, property.id);
     const seen = new Set<string>();
-    for (const { key, label } of cellFilterKeys(cell)) {
+    for (const { key, label } of cellFilterKeys(cell, true)) {
       if (seen.has(key)) continue;
       seen.add(key);
       const entry = counts.get(key);
@@ -37,7 +38,11 @@ const distinctValues = (view: SingleView, property: Property) => {
     .sort((a, b) => {
       if (a.key === EMPTY_KEY) return 1;
       if (b.key === EMPTY_KEY) return -1;
-      return a.key.localeCompare(b.key, undefined, { numeric: true });
+      // dates sort chronologically by key (yyyy-MM); everything else by label
+      const byKey = /^\d{4}-\d{2}$/.test(a.key) && /^\d{4}-\d{2}$/.test(b.key);
+      return byKey
+        ? a.key.localeCompare(b.key)
+        : a.label.localeCompare(b.label, undefined, { numeric: true });
     });
 };
 
@@ -48,7 +53,13 @@ export const popColumnValueFilter = (
   columnOptions?: () => void
 ) => {
   const selected$ = computed(
-    () => new Set(view.columnValueFilter$.value[property.id] ?? [])
+    () =>
+      new Set(
+        normalizeFilterKeys(
+          property.type$.value,
+          view.columnValueFilter$.value[property.id] ?? []
+        )
+      )
   );
   const toggle = (key: string) => {
     const next = new Set(selected$.value);

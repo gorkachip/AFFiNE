@@ -13,6 +13,7 @@ import {
   cellFilterKeys,
   type ColumnValueFilter,
   columnValueFilterSignal,
+  normalizeFilterKeys,
 } from './column-value-filter.js';
 import type { Property } from './property.js';
 import { type Row, RowBase } from './row.js';
@@ -210,10 +211,18 @@ export abstract class SingleViewBase<
   }
 
   private searchRowsMapping(rows: Row[], searchString: string): Row[] {
-    const existing = new Set(this.propertiesRaw$.value.map(p => p.id));
+    const typeById = new Map(
+      this.propertiesRaw$.value.map(p => [p.id, p.type$.value])
+    );
     const columnFilter = Object.entries(this.columnValueFilter$.value)
-      .filter(([id, keys]) => existing.has(id) && keys.length > 0)
-      .map(([id, keys]) => [id, new Set(keys)] as [string, Set<string>]);
+      .filter(([id, keys]) => typeById.has(id) && keys.length > 0)
+      .map(
+        ([id, keys]) =>
+          [id, new Set(normalizeFilterKeys(typeById.get(id) ?? '', keys))] as [
+            string,
+            Set<string>,
+          ]
+      );
     return rows.filter(row => {
       if (
         columnFilter.length &&
